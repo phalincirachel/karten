@@ -61,11 +61,38 @@ for (let id = 0; id < 4356; id++) {
     const voices = puzzle.voices[index];
     assert.equal(voices.length, 4);
     assert.equal(voices[0] % 12, chord.pcs[chord.inversion]);
-    assert.equal(new Set(voices.slice(1).map(note => note % 12)).size, 3);
+    assert.equal(new Set(voices.map(note => note % 12)).size, 3);
     assert.ok(voices.every(note => chord.pcs.includes(note % 12)));
+    assert.ok(voices[0] < voices[1] && voices[1] < voices[2] && voices[2] < voices[3],
+      `Voice crossing or unison in quiz ${id}, chord ${index + 1}`);
+    assert.ok(voices[0] >= 40 && voices[0] <= 59 && voices[1] >= 48 && voices[1] <= 67 &&
+      voices[2] >= 55 && voices[2] <= 74 && voices[3] >= 60 && voices[3] <= 79,
+      `Out-of-range voice in quiz ${id}, chord ${index + 1}: ${voices}`);
+    assert.ok(voices[1] - voices[0] <= 24 && voices[2] - voices[1] <= 12 && voices[3] - voices[2] <= 12,
+      `Excessive spacing in quiz ${id}, chord ${index + 1}: ${voices}`);
+    assert.ok(!(voices[1] - voices[0] <= 4 && voices[0] < 46),
+      `Low-interval muddiness in quiz ${id}, chord ${index + 1}: ${voices}`);
+    if (index === 0 || index === 3) assert.equal(voices[0], 48);
 
     if (index === 0) return;
     const previous = puzzle.voices[index - 1];
+    const prevChord = puzzle.chords[index - 1];
+    const dirs = voices.map((note, voice) => Math.sign(note - previous[voice]));
+    assert.ok(!dirs.every(d => d > 0) && !dirs.every(d => d < 0),
+      `All four voices move in same direction in quiz ${id}, chord ${index} to ${index + 1}`);
+    for (let i = 0; i < 3; i++) {
+      assert.ok(voices[i] <= previous[i + 1] && voices[i + 1] >= previous[i],
+        `Voice overlap in quiz ${id}, chord ${index} to ${index + 1}, voices ${i + 1} and ${i + 2}`);
+    }
+    for (let i = 1; i < 4; i++) {
+      const leap = Math.abs(voices[i] - previous[i]);
+      assert.ok(leap <= 7 && leap !== 6,
+        `Excessive or tritone upper leap (${leap}) in quiz ${id}, chord ${index} to ${index + 1}, voice ${i + 1}`);
+    }
+    if (prevChord.quality === 'major' && (prevChord.pcs[1] + 1) % 12 === chord.root) {
+      assert.ok(previous.filter(note => note % 12 === prevChord.pcs[1]).length < 2,
+        `Doubled active leading tone in quiz ${id}, chord ${index}`);
+    }
     for (let lower = 0; lower < 4; lower++) {
       for (let upper = lower + 1; upper < 4; upper++) {
         if (voices[lower] === previous[lower] || voices[upper] === previous[upper]) continue;
@@ -73,6 +100,10 @@ for (let id = 0; id < 4356; id++) {
         if (interval !== 0 && interval !== 7) continue;
         assert.notEqual((previous[upper] - previous[lower]) % 12, interval,
           `Moving ${interval === 0 ? 'octaves' : 'fifths'} in quiz ${id}, chord ${index} to ${index + 1}, voices ${lower + 1} and ${upper + 1}`);
+        if (lower === 0 && upper === 3 && dirs[0] === dirs[3]) {
+          assert.ok(Math.abs(voices[3] - previous[3]) <= 2,
+            `Hidden outer ${interval === 0 ? 'octave' : 'fifth'} with leaping soprano in quiz ${id}, chord ${index} to ${index + 1}`);
+        }
       }
     }
   });
@@ -93,4 +124,4 @@ for (const field of ['downloadURL', 'updateURL']) {
 }
 assert.deepEqual([...header.matchAll(/^\/\/ @require\s+(\S+)$/gm)].map(match => match[1]),
   ['media-map.js', 'cards.js', 'cards-editorial.js', 'finnegans-exegese.js'].map(file => baseUrl + file));
-console.log(`${videos.length} UNESCO videos, 4356 distinct quizzes without moving octaves or fifths, alternating feed, tab reload and userscript metadata verified.`);
+console.log(`${videos.length} UNESCO videos, 4356 distinct quizzes with clean SATB late-romantic voice leading, alternating feed, tab reload and userscript metadata verified.`);

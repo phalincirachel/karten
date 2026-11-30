@@ -15,9 +15,9 @@
   }
   function verify(player, width) {
     const svg = player.querySelector('.hq-score-paper svg');
-    const notes = svg.querySelectorAll('.vf-stavenote');
-    check(notes.length === 8 && svg.querySelectorAll('.vf-notehead').length === 16, 'Stimmen fehlen');
-    check(svg.querySelectorAll('.vf-stem').length === 8, 'Notenhälse fehlen');
+    const notes = [...svg.querySelectorAll('.vf-stavenote')];
+    check(notes.length === 16 && svg.querySelectorAll('.vf-notehead').length === 16, 'Stimmen fehlen');
+    check(svg.querySelectorAll('.vf-stem').length === 16, 'Notenhälse fehlen');
     check(svg.querySelectorAll('.vf-clef').length === 2, 'Schlüssel fehlen');
     const ink = svg.getBBox(), box = svg.viewBox.baseVal;
     check(ink.x >= box.x + 1 && ink.y >= box.y + 1 &&
@@ -26,16 +26,28 @@
       'Glyphengrenzen ' + [ink.x, ink.y, ink.width, ink.height] + ' liegen außerhalb von ' + svg.getAttribute('viewBox'));
     const labels = [...svg.querySelectorAll(':scope > text')];
     check(labels.length === 4, 'Akkordbeschriftung fehlt');
-    const bottom = Math.max(...[...notes].map(note => {
-      const box = note.getBBox();
-      return box.y + box.height;
-    }));
+    const boxes = notes.map(note => note.getBBox());
+    const bottom = Math.max(...boxes.map(b => b.y + b.height));
     check(labels.every(label => label.getBBox().y > bottom + 3), 'Akkordname berührt die Noten');
     for (let i = 0; i < 4; i++) {
-      // The group also contains its accidentals; compare the actual head outlines.
-      const x = n => n.querySelector('.vf-notehead path').getBBox().x;
-      check(Math.abs(x(notes[i]) - x(notes[i + 4])) < 1, 'Systeme nicht bündig');
+      // Draw order: Soprano [0..3], Alto [4..7], Tenor [8..11], Bass [12..15].
+      const headX = n => n.querySelector('.vf-notehead path').getBBox().x;
+      const refX = headX(notes[i]);
+      for (const offset of [4, 8, 12]) {
+        check(Math.abs(headX(notes[i + offset]) - refX) < 1, 'Stimmen nicht bündig');
+      }
+      // Alto downward stem and Tenor upward stem must leave clear vertical whitespace.
+      const altoBox = boxes[i + 4], tenorBox = boxes[i + 8];
+      check(altoBox.y + altoBox.height + 2 < tenorBox.y,
+        'Alt und Tenor zu eng (' + (tenorBox.y - (altoBox.y + altoBox.height)).toFixed(1) + ' px)');
+      // Check accidental/note overlap against previous beat on both staves.
       if (i) {
+        const prevTrebleRight = Math.max(boxes[i - 1].x + boxes[i - 1].width, boxes[i + 3].x + boxes[i + 3].width);
+        const currTrebleLeft = Math.min(boxes[i].x, boxes[i + 4].x);
+        check(prevTrebleRight + 1 < currTrebleLeft, 'Kollision im Violinschlüssel zwischen Akkord ' + i + ' und ' + (i + 1));
+        const prevBassRight = Math.max(boxes[i + 7].x + boxes[i + 7].width, boxes[i + 11].x + boxes[i + 11].width);
+        const currBassLeft = Math.min(boxes[i + 8].x, boxes[i + 12].x);
+        check(prevBassRight + 1 < currBassLeft, 'Kollision im Bassschlüssel zwischen Akkord ' + i + ' und ' + (i + 1));
         const previous = labels[i - 1].getBBox();
         check(previous.x + previous.width + 2 < labels[i].getBBox().x, 'Akkordsymbole überlappen');
       }

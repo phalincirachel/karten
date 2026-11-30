@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kartei direkt im Reddit-Feed
 // @namespace    https://phalincirachel.github.io/karten/
-// @version      8.0.1
+// @version      8.0.2
 // @downloadURL  https://phalincirachel.github.io/karten/kartei-reddit.user.js
 // @updateURL    https://phalincirachel.github.io/karten/kartei-reddit.user.js
 // @description  Karten alle 3 Reddit-Posts, scrollstabil: Änderungen nur weit unterhalb des Sichtfensters.

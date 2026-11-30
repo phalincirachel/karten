@@ -202,8 +202,10 @@ function installHarmonyQuiz(global, getVexFlow, standalone) {
   };
   const C_CHORD = {root:0, quality:"major", inversion:0, pcs:[0,4,7], names:["C","E","G"], label:"C"};
   const voiceLabels = ["Bass", "Tenor", "Alt", "Sopran"];
+  const LETTER_INDEX = {C:0, D:1, E:2, F:3, G:4, A:5, B:6, H:6};
   const pc = x => ((x%12)+12)%12;
   const notePitch = (root, interval) => pc(root+interval);
+  const letterOf = name => LETTER_INDEX[name[0]];
   function chord(root, quality, inversion) {
     if (root===0) return {...C_CHORD};
     const names = ROOTS[quality][root], pcs=[root, notePitch(root, quality==="major"?4:3), notePitch(root,7)];
@@ -217,80 +219,296 @@ function installHarmonyQuiz(global, getVexFlow, standalone) {
   function candidatePitches(pitchClass,min,max) {
     const out=[]; for(let n=min;n<=max;n++) if(pc(n)===pitchClass) out.push(n); return out;
   }
-  function permutations(arr) {
-    return [[arr[0],arr[1],arr[2]],[arr[0],arr[2],arr[1]],
-      [arr[1],arr[0],arr[2]],[arr[1],arr[2],arr[0]],
-      [arr[2],arr[0],arr[1]],[arr[2],arr[1],arr[0]]];
+  // Alle 12 vollständigen Oberstimmen-Verteilungen [T, A, S] zu gegebener Basslage:
+  // 6 mit Bassverdopplung (Permutationen) + 6 mit Verdopplung eines der beiden anderen Akkordtöne.
+  function upperPatterns(c) {
+    const bIdx = c.inversion;
+    const others = [0, 1, 2].filter(i => i !== bIdx);
+    const out = [
+      [0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]
+    ].map(idxs => ({idxs, doubled: bIdx}));
+    for (const dbl of others) {
+      const rem = others[0] === dbl ? others[1] : others[0];
+      out.push(
+        {idxs: [dbl, dbl, rem], doubled: dbl},
+        {idxs: [dbl, rem, dbl], doubled: dbl},
+        {idxs: [rem, dbl, dbl], doubled: dbl}
+      );
+    }
+    return out;
   }
-  function voicings(c,final=false) {
-    const bass = final?[48]:candidatePitches(bassPc(c),41,55), result=[];
-    const perm = permutations(c.pcs);
-    for(const b of bass) for(const pitches of perm) {
-      for(const t of candidatePitches(pitches[0],52,65)) {
-        if(t<=b+4 || t-b>23)continue;
-        for(const a of candidatePitches(pitches[1],57,72)) {
-          if(a<=t+2 || a-t>12)continue;
-          for(const s of candidatePitches(pitches[2],62,79)) {
-            if(s<=a+2 || s-a>12)continue;
-            result.push([b,t,a,s]);
+  // Verdopplungshierarchie im spätromantischen vierstimmigen Satz
+  // (Sechter/Bruckner, Louis & Thuille, Schönberg, Rimski-Korsakow):
+  // Grundstellung: Grundton > Quinte > Mollterz >> Durterz.
+  // Sextakkord: Grundton ≈ Quinte > Mollterz (Bass) >> Durterz (Bass).
+  // Quartsextakkord: Quinte (Bass) > Grundton > Mollterz >> Durterz.
+  function doublingPenalty(c, doubled, role) {
+    if (role === "start") return doubled === 0 ? 0 : Infinity;
+    if (role === "end") return doubled === 0 ? 0 : doubled === 2 ? 4.0 : 14.0;
+    if (c.inversion === 0) {
+      if (doubled === 0) return 0;
+      if (doubled === 2) return 1.5;
+      return c.quality === "minor" ? 2.6 : 9.5;
+    }
+    if (c.inversion === 1) {
+      if (doubled === 0) return 0;
+      if (doubled === 2) return 0.35;
+      return c.quality === "minor" ? 1.8 : 11.5;
+    }
+    if (doubled === 2) return 0;
+    if (doubled === 0) return 3.0;
+    return c.quality === "minor" ? 5.5 : 11.5;
+  }
+  function staticCost(v, c, doubled, role) {
+    const [b, t, a, s] = v;
+    let cost = doublingPenalty(c, doubled, role);
+    if (cost === Infinity) return Infinity;
+    // Chorische Mittellagen mit sauberer Hilfslinien-Ökonomie im zweizeiligen SATB-Satz.
+    const centers = [48, 56, 63, 70], weights = [0.09, 0.09, 0.07, 0.07];
+    for (let i = 0; i < 4; i++) cost += Math.abs(v[i] - centers[i]) * weights[i];
+    if (b < 42) cost += (42 - b) * 0.7;
+    if (b > 55) cost += (b - 55) * 0.85;
+    if (t < 50) cost += (50 - t) * 0.6;
+    if (t > 61) cost += (t - 61) * 0.55;
+    if (t > 64) cost += (t - 64) * 1.3;
+    if (a < 57) cost += (57 - a) * 1.1;
+    if (a > 72) cost += (a - 72) * 0.8;
+    if (s < 63) cost += (63 - s) * 0.7;
+    if (s > 76) cost += (s - 76) * 0.8;
+    // Akustische Klarheit im tiefen Bass-Tenor-Abstand und ausgewogene Oberstimmenlage.
+    const bt = t - b, at = a - t, sa = s - a;
+    if (bt <= 4 && b < 48) cost += (48 - b) * 1.2;
+    if (bt === 5 && b < 43) cost += (43 - b) * 0.5;
+    if (bt > 19) cost += (bt - 19) * 0.5;
+    if (sa > 9) cost += (sa - 9) * 0.4;
+    if (at > 9) cost += (at - 9) * 0.4;
+    if ((sa >= 9 && at <= 4) || (at >= 9 && sa <= 4)) cost += 0.6;
+    if (role === "start" || role === "end") {
+      if (s < 64) cost += (64 - s) * 0.5;
+      if (s > 72) cost += (s - 72) * 0.4;
+    }
+    return cost;
+  }
+  const voicingCache = new Map();
+  function voicingEntries(c, role = "mid") {
+    const key = `${c.root}_${c.quality}_${c.inversion}_${role}`;
+    if (voicingCache.has(key)) return voicingCache.get(key);
+    const bass = (role === "start" || role === "end") ? [48] : candidatePitches(bassPc(c), 40, 59);
+    const patterns = upperPatterns(c), result = [];
+    for (const b of bass) {
+      for (const {idxs, doubled} of patterns) {
+        if (doublingPenalty(c, doubled, role) === Infinity) continue;
+        const pT = c.pcs[idxs[0]], pA = c.pcs[idxs[1]], pS = c.pcs[idxs[2]];
+        for (const t of candidatePitches(pT, 48, 67)) {
+          const bt = t - b;
+          if (bt <= 2 || bt > 24 || (bt <= 4 && b < 46)) continue;
+          for (const a of candidatePitches(pA, 55, 74)) {
+            if (a <= t + 2 || a - t > 12) continue;
+            for (const s of candidatePitches(pS, 60, 79)) {
+              if (s <= a + 2 || s - a > 12) continue;
+              const v = [b, t, a, s];
+              result.push({v, doubled, idxs: [c.inversion, idxs[0], idxs[1], idxs[2]], cost: staticCost(v, c, doubled, role)});
+            }
           }
         }
       }
     }
-    // Einige Akkordlagen sind bei weit entfernten Tonarten recht eng; die Bereiche
-    // enthalten dennoch für jede der zwölf Tonklassen passende vierstimmige Sätze.
+    voicingCache.set(key, result);
     return result;
   }
-  function staticCost(v) {
-    const centers=[48,56,63,69], weights=[.1,.1,.08,.08];
-    return v.reduce((sum,n,i)=>sum+Math.abs(n-centers[i])*weights[i],0);
+  function voicings(c, final = false) {
+    return voicingEntries(c, final ? "end" : "mid").map(entry => entry.v);
   }
-  function transition(prev,next) {
-    // Auch Gegenbewegung zwischen Quinten oder Oktaven verschiedener Lage sperren.
+  const UPPER_LEAP = [0, 0.7, 1.1, 2.3, 2.7, 4.3, 19.0, 8.2, 13.5, 18.0, 30.0, 38.0, 24.0];
+  const SOP_LEAP   = [0, 0.65, 1.0, 2.2, 2.6, 4.0, 19.0, 7.2, 11.5, 16.5, 30.0, 38.0, 22.0];
+  const BASS_LEAP  = [0, 0.6, 0.9, 1.6, 1.9, 2.1, 8.5, 2.3, 5.5, 7.5, 16.0, 20.0, 4.2];
+  function diatonicStep(midi1, letter1, midi2, letter2) {
+    return Math.abs((Math.floor(midi2 / 12) * 7 + letter2) - (Math.floor(midi1 / 12) * 7 + letter1));
+  }
+  function crossRelationPairs(cPrev, cNext) {
+    const pairs = [];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        if (letterOf(cPrev.names[i]) === letterOf(cNext.names[j]) && cPrev.pcs[i] !== cNext.pcs[j]) {
+          const diff = pc(cNext.pcs[j] - cPrev.pcs[i]);
+          if (diff === 1 || diff === 11) pairs.push([cPrev.pcs[i], cNext.pcs[j]]);
+        }
+      }
+    }
+    return pairs;
+  }
+  function transition(prevEntry, nextEntry, cPrev, cNext, crPairs) {
+    const prev = Array.isArray(prevEntry) ? prevEntry : prevEntry.v;
+    const next = Array.isArray(nextEntry) ? nextEntry : nextEntry.v;
+    const d = [next[0] - prev[0], next[1] - prev[1], next[2] - prev[2], next[3] - prev[3]];
+
+    // 1. Offene und gegenläufige Oktav-, Prim- und Quintparallelen strikt sperren.
     for (let lower = 0; lower < 4; lower++) {
       for (let upper = lower + 1; upper < 4; upper++) {
+        if (d[lower] === 0 || d[upper] === 0) continue;
         const before = pc(prev[upper] - prev[lower]);
         const after = pc(next[upper] - next[lower]);
-        const lowerMotion = next[lower] - prev[lower];
-        const upperMotion = next[upper] - prev[upper];
-        if ((before === 0 || before === 7) && before === after && lowerMotion !== 0 && upperMotion !== 0) {
-          return Infinity;
+        if ((before === 0 || before === 7) && before === after) return Infinity;
+      }
+    }
+    // 2. Keine Oberstimmensprünge über die Oktave hinaus, keine Stimmüberschreitung,
+    //    keine Gleichbewegung aller vier Stimmen.
+    if (Math.abs(d[1]) > 12 || Math.abs(d[2]) > 12 || Math.abs(d[3]) > 12) return Infinity;
+    for (let i = 0; i < 3; i++) {
+      if (next[i] > prev[i + 1] || next[i + 1] < prev[i]) return Infinity;
+    }
+    if ((d[0] > 0 && d[1] > 0 && d[2] > 0 && d[3] > 0) ||
+        (d[0] < 0 && d[1] < 0 && d[2] < 0 && d[3] < 0)) return Infinity;
+
+    let cost = 0;
+    const isDomToTonic = !!(cPrev && cNext && cPrev.quality === "major" && pc(cPrev.root - cNext.root) === 7);
+
+    // 3. Verdeckte Parallelen (streng in den Außenstimmen bei springendem Sopran,
+    //    pragmatisch in den Mittelstimmen nach Louis & Thuille / Schönberg) sowie Quartparallelen zum Bass.
+    for (let lower = 0; lower < 4; lower++) {
+      for (let upper = lower + 1; upper < 4; upper++) {
+        if (d[lower] * d[upper] <= 0) continue;
+        const after = pc(next[upper] - next[lower]);
+        if (lower === 0 && after === 5 && pc(prev[upper] - prev[lower]) === 5) cost += 2.5;
+        if (after !== 0 && after !== 7) continue;
+        const dl = Math.abs(d[lower]), du = Math.abs(d[upper]);
+        if (lower === 0 && upper === 3) {
+          if (du > 2) return Infinity;
+          cost += after === 0
+            ? (isDomToTonic && d[3] === 1 && pc(next[3]) === cNext.root ? 1.5 : 4.5)
+            : 1.6;
+        } else if (dl > 2 && du > 2) {
+          cost += after === 0 ? 4.2 : 2.6;
+        } else {
+          cost += after === 0 ? 0.55 : 0.25;
         }
       }
     }
 
-    let cost=0;
-    const weights=[1.25,1.05,1.15,1.5];
-    for(let i=0;i<4;i++) {
-      const leap=Math.abs(next[i]-prev[i]);
-      cost+=leap*weights[i]+Math.pow(Math.max(0,leap-(i===0?7:5)),2)*.36;
+    // 4. Außenstimmensatz: Gegen- und Seitenbewegung bevorzugen.
+    if (d[0] * d[3] < 0) cost -= 0.75;
+    else if ((d[0] === 0) !== (d[3] === 0)) cost -= 0.35;
+    else if (Math.abs(d[0]) > 2 && Math.abs(d[3]) > 2) cost += 1.2;
+
+    // 5. Gesetz des nächsten Weges, harmonisches Band und sangliche Intervallführung.
+    const sameChord = !!(cPrev && cNext && cPrev.root === cNext.root &&
+      cPrev.quality === cNext.quality && cPrev.inversion === cNext.inversion);
+    for (let i = 0; i < 4; i++) {
+      const absD = Math.abs(d[i]);
+      if (i === 0) cost += absD <= 12 ? BASS_LEAP[absD] : (22 + (absD - 12) * 4);
+      else if (i === 3) cost += SOP_LEAP[absD];
+      else {
+        cost += UPPER_LEAP[absD];
+        if (absD === 0 && !sameChord) cost -= 0.25;
+      }
+      if (cPrev && cNext && (absD === 3 || absD === 4)) {
+        const l1 = letterOf(cPrev.names[prevEntry.idxs[i]]);
+        const l2 = letterOf(cNext.names[nextEntry.idxs[i]]);
+        const step = diatonicStep(prev[i], l1, next[i], l2);
+        if (absD === 3 && step === 1) cost += i === 0 ? 1.0 : 1.5;
+        else if (absD === 4 && step === 3) cost += i === 0 ? 0.4 : 0.6;
+      }
+    }
+
+    // 6. Chromatische Querstände vermeiden: Veränderung nach Möglichkeit in derselben Stimme.
+    if (crPairs?.length) {
+      for (const [pc1, pc2] of crPairs) {
+        let direct = false;
+        for (let i = 0; i < 4; i++) {
+          if (pc(prev[i]) === pc1 && pc(next[i]) === pc2 && Math.abs(d[i]) === 1) {
+            direct = true; break;
+          }
+        }
+        if (!direct) {
+          cost += (pc(prev[3]) === pc1 || pc(next[3]) === pc2) ? 7.0 : 4.8;
+        }
+      }
+    }
+
+    // 7. Lokale Leittöne weder verdoppeln noch im Sopran unaufgelöst verlassen.
+    if (cPrev && cNext && cPrev.quality === "major" && pc(cPrev.pcs[1] + 1) === cNext.root) {
+      const ltPc = cPrev.pcs[1];
+      if (prevEntry.doubled === 1) cost += 12.0;
+      if (pc(prev[3]) === ltPc && d[3] !== 1) cost += isDomToTonic ? 5.5 : 3.2;
+      for (let i = 1; i <= 2; i++) {
+        if (pc(prev[i]) === ltPc && d[i] !== 1) {
+          const frustrated = isDomToTonic && d[i] === -3 && pc(next[i]) === cNext.pcs[2];
+          cost += frustrated ? 0.4 : 1.5;
+        }
+      }
+    }
+
+    // 8. Ruhigere Bassführung um Quartsextakkorde.
+    if (cNext?.inversion === 2 && Math.abs(d[0]) > 2) cost += 0.7;
+    if (cPrev?.inversion === 2 && Math.abs(d[0]) > 2) cost += 0.7;
+    return cost;
+  }
+  // Zweischritt-Konturprüfung: Sprungausgleich und Vermeidung dissonanter Rahmensprünge.
+  function contourCost(v0, v1, v2) {
+    let cost = 0;
+    for (let i = 1; i < 4; i++) {
+      const d1 = v1[i] - v0[i], d2 = v2[i] - v1[i];
+      const a1 = Math.abs(d1), a2 = Math.abs(d2);
+      if (d1 * d2 > 0 && a1 >= 3 && a2 >= 3) {
+        const span = Math.abs(d1 + d2);
+        if (span === 6 || span === 10 || span === 11 || span > 12) cost += 7.0;
+        else if (a1 >= 4 && a2 >= 4) cost += 2.5;
+        else if (span !== 7 && span !== 12) cost += 1.2;
+      }
+      if (a1 >= 5) {
+        if (d1 * d2 < 0 && a2 <= 2) cost -= i === 3 ? 1.2 : 0.7;
+        else if (d1 * d2 > 0) cost += i === 3 ? 3.5 : 2.2;
+      }
     }
     return cost;
   }
   function voiceLead(chords) {
-    const start=[48,55,60,64];
-    const candidates=[[start],voicings(chords[1]),voicings(chords[2]),voicings(chords[3],true)];
-    let scores=[0], paths=[];
-    for(let step=1;step<4;step++) {
-      const prev=candidates[step-1], next=candidates[step], newScores=[], links=[];
-      for(let i=0;i<next.length;i++) {
-        let best=Infinity,bestJ=-1;
-        const positionCost = staticCost(next[i]);
-        for(let j=0;j<prev.length;j++) {
-          if (scores[j] === Infinity) continue;
-          const score=scores[j]+transition(prev[j],next[i])+positionCost;
-          if(score<best) {best=score;bestJ=j;}
+    const beam = 3;
+    const candidates = [
+      voicingEntries(chords[0], "start"),
+      voicingEntries(chords[1], "mid"),
+      voicingEntries(chords[2], "mid"),
+      voicingEntries(chords[3], "end")
+    ];
+    let states = candidates[0].map(entry => [{score: entry.cost, seq: [entry.v]}]);
+    for (let step = 1; step < 4; step++) {
+      const prev = candidates[step - 1], next = candidates[step];
+      const crPairs = crossRelationPairs(chords[step - 1], chords[step]);
+      const nextStates = new Array(next.length);
+      for (let i = 0; i < next.length; i++) {
+        const nextEntry = next[i], best = [];
+        for (let j = 0; j < prev.length; j++) {
+          const prevPaths = states[j];
+          if (!prevPaths.length) continue;
+          const stepCost = transition(prev[j], nextEntry, chords[step - 1], chords[step], crPairs);
+          if (stepCost === Infinity) continue;
+          const add = stepCost + nextEntry.cost;
+          for (let p = 0; p < prevPaths.length; p++) {
+            const path = prevPaths[p];
+            let score = path.score + add;
+            if (step >= 2) score += contourCost(path.seq[step - 2], path.seq[step - 1], nextEntry.v);
+            if (step === 3) {
+              const s0 = path.seq[0][3], s1 = path.seq[1][3], s2 = path.seq[2][3], s3 = nextEntry.v[3];
+              if (s0 === s1 && s1 === s2 && s2 === s3) score += 2.2;
+              if (pc(s2) === 11 && s3 - s2 === 1) score -= 0.7;
+            }
+            if (best.length < beam || score < best[best.length - 1].score) {
+              best.push({score, seq: [...path.seq, nextEntry.v]});
+              best.sort((a, b) => a.score - b.score);
+              if (best.length > beam) best.length = beam;
+            }
+          }
         }
-        newScores.push(best);links.push(bestJ);
+        nextStates[i] = best;
       }
-      paths.push(links);scores=newScores;
+      states = nextStates;
     }
-    const bestScore = Math.min(...scores);
-    if (bestScore === Infinity) throw new Error("Keine gültige Stimmenführung gefunden.");
-    let index=scores.indexOf(bestScore), result=new Array(4);
-    for(let step=3;step>=1;step--) {result[step]=candidates[step][index];index=paths[step-1][index];}
-    result[0]=start;
-    return result;
+    let best = null;
+    for (const list of states) {
+      if (list.length && (!best || list[0].score < best.score)) best = list[0];
+    }
+    if (!best) throw new Error("Keine gültige Stimmenführung gefunden.");
+    return best.seq;
   }
   function createPuzzle(code) {
     const chords=[{...C_CHORD},middle(Math.floor(code / 66)),middle(code % 66),{...C_CHORD}];
@@ -312,41 +530,50 @@ function installHarmonyQuiz(global, getVexFlow, standalone) {
 
   function drawScore(paper, puzzle) {
     const V = getVexFlow();
-    const width = 352;
+    const width = 372;
     const renderer = new V.Renderer(paper, V.Renderer.Backends.SVG);
     const context = renderer.getContext();
     // SVGContext.resize sets absolute dimensions on the host. A viewBox alone
     // keeps the engraving proportional in narrow cards and detached detail views.
+    // Vierstimmiger Choralsatz: Sopran↑/Alt↓ im Violin-, Tenor↑/Bass↓ im Bassschlüssel.
     const treble = new V.Stave(26, -7, width - 37).addClef("treble");
-    const bass = new V.Stave(26, 81, width - 37).addClef("bass");
+    const bass = new V.Stave(26, 122, width - 37).addClef("bass");
     V.Stave.formatBegModifiers([treble, bass]);
     for (const stave of [treble, bass]) stave.setContext(context).draw();
     for (const type of ["brace", "singleLeft", "singleRight"]) {
       new V.StaveConnector(treble, bass).setType(type).setContext(context).draw();
     }
 
-    const upperNotes = [], lowerNotes = [];
+    const voices = [[], [], [], []];
+    const staves = [bass, bass, treble, treble];
+    const clefs = ["bass", "bass", "treble", "treble"];
+    const stems = [V.Stem.DOWN, V.Stem.UP, V.Stem.DOWN, V.Stem.UP];
     for (const [index, pitches] of puzzle.voices.entries()) {
       const chord = puzzle.chords[index];
-      const upper = [], lower = [];
       pitches.forEach((midi, voice) => {
         const name = chord.names[chord.pcs.indexOf(pc(midi))];
-        (voice === 0 || midi < 60 ? lower : upper).push(notationKey(name, midi));
+        voices[voice].push(new V.StaveNote({
+          clef: clefs[voice],
+          keys: [notationKey(name, midi)],
+          duration: "q",
+          stem_direction: stems[voice]
+        }).setStave(staves[voice]));
       });
-      upperNotes.push(new V.StaveNote({clef: "treble", keys: upper, duration: "q", auto_stem: true}).setStave(treble));
-      lowerNotes.push(new V.StaveNote({clef: "bass", keys: lower, duration: "q", auto_stem: true}).setStave(bass));
     }
-    const melody = new V.Voice().addTickables(upperNotes);
-    const accompaniment = new V.Voice().addTickables(lowerNotes);
-    V.Accidental.applyAccidentals([melody], "C");
-    V.Accidental.applyAccidentals([accompaniment], "C");
-    new V.Formatter().joinVoices([melody]).joinVoices([accompaniment])
-      .formatToStave([melody, accompaniment], treble);
-    melody.draw(context, treble);
-    accompaniment.draw(context, bass);
+    const [bassV, tenorV, altoV, sopranoV] = voices.map(notes => new V.Voice().addTickables(notes));
+    V.Accidental.applyAccidentals([sopranoV, altoV], "C");
+    V.Accidental.applyAccidentals([tenorV, bassV], "C");
+    new V.Formatter()
+      .joinVoices([sopranoV, altoV])
+      .joinVoices([tenorV, bassV])
+      .formatToStave([sopranoV, altoV, tenorV, bassV], treble);
+    sopranoV.draw(context, treble);
+    altoV.draw(context, treble);
+    tenorV.draw(context, bass);
+    bassV.draw(context, bass);
 
     // Measure in engraving coordinates, even when the detail card is not yet in the DOM.
-    const bounds = [...upperNotes, ...lowerNotes].map(note => note.getBoundingBox());
+    const bounds = voices.flat().map(note => note.getBoundingBox());
     const top = Math.floor(Math.min(10, ...bounds.map(box => box.getY()))) - 8;
     const bottom = Math.max(bass.getYForLine(4), ...bounds.map(box => box.getY() + box.getH()));
     const labelY = Math.ceil(bottom) + 24;
@@ -355,7 +582,7 @@ function installHarmonyQuiz(global, getVexFlow, standalone) {
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Vier Akkorde im Violin- und Bassschlüssel: " +
       puzzle.chords.map(chord => chord.label).join(", "));
-    for (const [index, note] of upperNotes.entries()) {
+    for (const [index, note] of voices[3].entries()) {
       const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
       label.setAttribute("x", note.getNoteHeadBeginX() + note.getGlyphWidth() / 2);
       label.setAttribute("y", labelY);
