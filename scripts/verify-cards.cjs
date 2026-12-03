@@ -17,15 +17,37 @@ function load(hostname = 'localhost') {
   return context.window;
 }
 const {KARTEN: cards, HARMONY_QUIZ: quiz, MUSIC_FEED: feed} = load();
-const rotation = ['harmony-quiz', 'unesco-video', 'mental-arithmetic'];
+const rotation = ['harmony-quiz', 'unesco-video', 'mental-arithmetic', 'region'];
 const first = rotation.indexOf(cards[0].kind);
 assert.ok(first >= 0);
 assert.equal(new Set(cards.map(card => card.category)).size, rotation.length);
+const regions = cards.filter(card => card.kind === 'region');
+assert.ok(regions.length > 0);
+assert.equal(new Set(regions.map(card => card.title)).size, regions.length);
+const fullRounds = regions.length * rotation.length;
+const websiteRotation = [...rotation.slice(first), ...rotation.slice(0, first)];
+const remainingRotation = websiteRotation.filter(kind => kind !== 'region');
 for (let i = 0; i < cards.length; i++) {
-  assert.equal(cards[i].kind, rotation[(first + i) % rotation.length]);
+  const expected = i < fullRounds ? websiteRotation[i % rotation.length] :
+    remainingRotation[(i - fullRounds) % remainingRotation.length];
+  assert.equal(cards[i].kind, expected);
   if (cards[i].kind === 'mental-arithmetic') assert.equal(cards[i], feed.arithmeticCard);
 }
 assert.equal(feed.arithmeticCard.category, 'Kopfrechnen');
+for (const card of regions) {
+  assert.equal(card.category, 'Regionen');
+  assert.match(card.sources[0].url, /^https:\/\/de\.wikipedia\.org\/wiki\//);
+  assert.equal(card.detail.length, 0);
+  assert.ok(card.media.length >= 5);
+  assert.equal(new Set(card.media.map(item => item.src)).size, card.media.length);
+  for (const item of card.media) {
+    assert.match(item.url, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    assert.ok(item.caption && item.credit && item.license);
+    assert.ok(item.width >= 500 && item.height > 0);
+    const bytes = fs.readFileSync(item.src);
+    assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+  }
+}
 const videos = cards.filter(card => card.kind === 'unesco-video');
 assert.ok(videos.length > 200);
 assert.equal(new Set(videos.map(card => card.media[0].id)).size, videos.length);
@@ -43,12 +65,23 @@ for (const card of videos) {
 const seen = new Set();
 const reddit = load('www.reddit.com').MUSIC_FEED;
 assert.equal(reddit.isReddit, true);
-let last;
+const seenRegions = new Set();
+let last, lastRegion;
 for (let i = 0; i < videos.length; i++) {
   assert.equal(reddit.nextRedditCard().kind, 'harmony-quiz');
   last = reddit.nextRedditCard().media[0].id;
   seen.add(last);
   assert.equal(reddit.nextRedditCard(), reddit.arithmeticCard);
+  const region = reddit.nextRedditCard();
+  assert.equal(region.kind, 'region');
+  assert.ok(region.media.every(item => item.src.startsWith('https://phalincirachel.github.io/karten/assets/regionen/')));
+  if (i % regions.length === 0) {
+    assert.notEqual(region.title, lastRegion);
+    seenRegions.clear();
+  }
+  assert.ok(!seenRegions.has(region.title));
+  seenRegions.add(region.title);
+  lastRegion = region.title;
 }
 assert.equal(seen.size, videos.length);
 assert.equal(reddit.nextRedditCard().kind, 'harmony-quiz');
@@ -133,4 +166,4 @@ for (const field of ['downloadURL', 'updateURL']) {
 }
 assert.deepEqual([...header.matchAll(/^\/\/ @require\s+(\S+)$/gm)].map(match => match[1]),
   ['media-map.js', 'cards.js', 'cards-editorial.js', 'finnegans-exegese.js'].map(file => baseUrl + file));
-console.log(`${videos.length} UNESCO videos, 4356 distinct quizzes with clean SATB late-romantic voice leading, alternating feed, tab reload and userscript metadata verified.`);
+console.log(`${videos.length} UNESCO videos, ${regions.length} regions, 4356 distinct quizzes, feed rotation, tab reload and userscript metadata verified.`);

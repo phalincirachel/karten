@@ -87,6 +87,7 @@
       window.HARMONY_QUIZ.installStyles(root);
     }
     if (card.kind === "mental-arithmetic") feed.installArithmeticStyles(root);
+    if (card.kind === "region") feed.installRegionStyles(root);
   }
   const observer = new MutationObserver(changes => {
     for (const change of changes) for (const added of change.addedNodes) {
