@@ -12,15 +12,27 @@ assert.equal(new Set(refs.map(match => match[2])).size, 1);
 const storage = new Map();
 function load(hostname = 'localhost') {
   const context = vm.createContext({location: {hostname}, window: {addEventListener() {}},
+    document: {body: {}, querySelectorAll: () => []},
+    MutationObserver: class { observe() {} },
     sessionStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)}});
   for (const [, file] of refs) vm.runInContext(fs.readFileSync(file, 'utf8'), context, {filename: file});
   return context.window;
 }
-const {KARTEN: cards, HARMONY_QUIZ: quiz, MUSIC_FEED: feed} = load();
+const {KARTEN: allCards, HARMONY_QUIZ: quiz, MUSIC_FEED: feed, FINNEGANS_EXEGESE: reading} = load();
+const cards = allCards.filter(card => !Number.isInteger(card.finnegansGroup));
 const rotation = ['harmony-quiz', 'unesco-video', 'mental-arithmetic', 'region'];
 const first = rotation.indexOf(cards[0].kind);
 assert.ok(first >= 0);
-assert.equal(new Set(cards.map(card => card.category)).size, rotation.length);
+assert.equal(new Set(allCards.map(card => card.category)).size, rotation.length + 1);
+assert.equal(reading.series.length * 4, reading.units.length);
+assert.ok(reading.series.length);
+assert.equal(allCards.length, cards.length + reading.series.length);
+reading.series.forEach((card, index) => {
+  assert.equal(card.category, 'Finnegan Exegese');
+  assert.equal(card.finnegansGroup, index);
+  assert.equal(allCards[(index + 1) * 9 - 1], card);
+});
+assert.ok(reading.units.every((unit, index) => index < 12 ? unit.text && !unit.remoteRange : unit.remoteRange?.length === 2));
 const regions = cards.filter(card => card.kind === 'region');
 assert.ok(regions.length > 0);
 assert.equal(new Set(regions.map(card => card.title)).size, regions.length);
@@ -63,8 +75,15 @@ for (const card of videos) {
   assert.equal(card.summary, undefined);
 }
 const seen = new Set();
-const reddit = load('www.reddit.com').MUSIC_FEED;
+const redditContext = load('www.reddit.com');
+const reddit = redditContext.MUSIC_FEED;
 assert.equal(reddit.isReddit, true);
+const redditReading = redditContext.FINNEGANS_EXEGESE;
+for (const card of redditReading.series) {
+  for (let i = 0; i < 8; i++) assert.equal(redditReading.nextRedditCard(), undefined);
+  assert.equal(redditReading.nextRedditCard(), card);
+}
+assert.ok(Array.from({length: 9}, () => redditReading.nextRedditCard()).every(card => card === undefined));
 const seenRegions = new Set();
 let last, lastRegion;
 for (let i = 0; i < videos.length; i++) {
@@ -166,4 +185,4 @@ for (const field of ['downloadURL', 'updateURL']) {
 }
 assert.deepEqual([...header.matchAll(/^\/\/ @require\s+(\S+)$/gm)].map(match => match[1]),
   ['media-map.js', 'cards.js', 'cards-editorial.js', 'finnegans-exegese.js'].map(file => baseUrl + file));
-console.log(`${videos.length} UNESCO videos, ${regions.length} regions, 4356 distinct quizzes, feed rotation, tab reload and userscript metadata verified.`);
+console.log(`${videos.length} UNESCO videos, ${regions.length} regions, ${reading.series.length} Finnegans episodes, 4356 distinct quizzes, feed rotation, tab reload and userscript metadata verified.`);

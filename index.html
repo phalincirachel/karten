@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#ede7dc">
-  <meta name="description" content="Vierstimmige Akkordrätsel, Kopfrechenaufgaben, UNESCO-Musikvideos und Regionen mit Karten, Fotos und Wikipedia-Artikeln.">
+  <meta name="description" content="Akkordrätsel, UNESCO-Musikvideos, Kopfrechnen, Regionen und Exegesen zu Finnegans Wake.">
   <title>Kartei</title>
   <script>if("scrollRestoration" in history)history.scrollRestoration="manual";</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -32,6 +32,8 @@
     .grid{align-items:start}.unesco-film .video-link{padding:8px 18px 12px;font:13px/1.4 "IBM Plex Sans",sans-serif}
     .unesco-film a{color:var(--accent)}
     .chips{flex-wrap:wrap}
+    .fw-head{padding:0}
+    .fw-sheet .close{z-index:3}
   </style>
 </head>
 <body>
@@ -42,9 +44,10 @@
   <dialog id="detailDialog" aria-labelledby="detailTitle"><article class="sheet"><button class="close" type="button" aria-label="Schließen">×</button><div id="detail"></div></article><button class="dialog-feedback" id="detailFeedbackButton" type="button">Feedback <span id="detailFeedbackCount">0</span></button></dialog>
   <dialog id="ratingDialog" aria-labelledby="ratingTitle"><article class="feedback-sheet"><button class="close rating-close" type="button" aria-label="Schließen">×</button><h2 id="ratingTitle">Karte bewerten</h2><p class="feedback-card" id="ratingCard"></p><div class="feedback-reasons" id="negativeReasons"><label><input type="checkbox" value="Nicht kreativ genug">Nicht kreativ genug</label><label><input type="checkbox" value="Ungenau beschrieben">Ungenau beschrieben</label><label><input type="checkbox" value="Sprachlich schlecht beschrieben">Sprachlich schlecht beschrieben</label><label><input type="checkbox" value="Schlechtes Bild">Schlechtes Bild</label><label><input type="checkbox" value="Zu wenig Kontext">Zu wenig Kontext</label><label><input type="checkbox" value="Auswahl zu bekannt oder naheliegend">Auswahl zu bekannt oder naheliegend</label><label><input type="checkbox" value="Quelle, Link oder Medium funktioniert nicht">Quelle, Link oder Medium funktioniert nicht</label></div><label class="feedback-note"><span id="ratingNoteLabel">Weitere Kritik</span><textarea id="ratingNote"></textarea></label><div class="feedback-actions"><button class="primary" id="saveRating" type="button">Im Browser speichern</button><button class="cancel-rating" type="button">Abbrechen</button></div></article></dialog>
   <dialog id="feedbackDialog" aria-labelledby="feedbackTitle"><article class="feedback-sheet"><button class="close feedback-close" type="button" aria-label="Schließen">×</button><h2 id="feedbackTitle">Gespeichertes Feedback</h2><p class="feedback-explanation">Die Einträge liegen in diesem Browser. „Kopieren“ erzeugt ein Markdown-Dokument, das hier in den Chat eingefügt werden kann. „Teilen“ öffnet die Freigabeziele des Geräts; Google Keep erscheint dort nur, wenn das Gerät es anbietet.</p><ul class="feedback-list" id="feedbackList"></ul><div class="feedback-actions"><button class="primary" id="copyFeedback" type="button">Kopieren</button><button id="downloadFeedback" type="button">Markdown laden</button><button id="shareFeedback" type="button">Teilen</button><button id="clearFeedback" type="button">Einträge löschen</button></div><p class="feedback-explanation" id="feedbackStatus" aria-live="polite"></p></article></dialog>
-  <script src="media-map.js?v=20261203-2"></script>
-  <script src="cards.js?v=20261203-2"></script>
-  <script src="cards-editorial.js?v=20261203-2"></script>
+  <script src="media-map.js?v=20261203-3"></script>
+  <script src="cards.js?v=20261203-3"></script>
+  <script src="cards-editorial.js?v=20261203-3"></script>
+  <script src="finnegans-exegese.js?v=20261203-3"></script>
   <script>
     (() => {
       "use strict";
@@ -77,8 +80,11 @@
         const exercise = card === arithmeticCard ? feed.arithmeticExercise() : undefined;
         opener.type = "button";
         opener.append(el("h2", "", card.title));
+        if (card.summary) opener.append(el("p", "summary", card.summary));
         opener.addEventListener("click", () => openDetail(card, exercise));
-        article.append(opener, feed.content(card, false, exercise), ratingSection(card));
+        article.append(opener);
+        if (!Number.isInteger(card.finnegansGroup)) article.append(feed.content(card, false, exercise));
+        article.append(ratingSection(card));
         return article;
       }
       function cardSearchQuery(card){const label=card.category.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");return (card.searchTerm||card.title).replace(new RegExp(label,"gi")," ").replace(/\s+/g," ").trim()||card.title;}
@@ -95,21 +101,140 @@
       async function copyFeedback(){const text=feedbackMarkdown();try{await navigator.clipboard.writeText(text)}catch{const field=document.createElement("textarea");field.value=text;document.body.append(field);field.select();document.execCommand("copy");field.remove()}document.querySelector("#feedbackStatus").textContent="Feedback wurde kopiert."}
       function downloadFeedback(){const blob=new Blob([feedbackMarkdown()],{type:"text/markdown;charset=utf-8"}),link=document.createElement("a");link.href=URL.createObjectURL(blob);link.download=`kartenfeedback-${new Date().toISOString().slice(0,10)}.md`;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)}
       async function shareFeedback(){if(!navigator.share){await copyFeedback();document.querySelector("#feedbackStatus").textContent="Eine Teilen-Funktion ist hier nicht verfügbar. Das Feedback wurde kopiert.";return}try{await navigator.share({title:"Kartenfeedback",text:feedbackMarkdown()})}catch(error){if(error.name!=="AbortError")document.querySelector("#feedbackStatus").textContent="Das Teilen ist fehlgeschlagen."}}
+      function readingPanel(label, html) {
+        const panel = el("article", "fw-panel");
+        const body = el("div", "fw-panel-body");
+        body.innerHTML = html;
+        panel.append(el("p", "fw-label", label), body);
+        return panel;
+      }
+      function readingLink(label, url) {
+        const source = el("a", "fw-source-link", label);
+        source.href = url;
+        source.target = "_blank";
+        source.rel = "noopener noreferrer";
+        return source;
+      }
+      function readingContext(data, unit) {
+        const context = el("details", "fw-context");
+        const [from, to] = unit.contextUnits;
+        const original = el("blockquote", "", "Originaltext wird geladen …");
+        context.append(el("summary", "", "Zusammenhang des ganzen Satzes"), original,
+          readingPanel("Ganzer Satz · heutiges Englisch", unit.contextEnglish),
+          readingPanel("Ganzer Satz · Lesart", unit.contextReading));
+        let pending = false;
+        let loaded = false;
+        context.addEventListener("toggle", async () => {
+          if (!context.open || pending || loaded) return;
+          pending = true;
+          original.textContent = "Originaltext wird geladen …";
+          try {
+            const parts = await Promise.all(Array.from({length: to - from + 1}, (_, offset) =>
+              data.loadUnit(from - 1 + offset)));
+            original.textContent = parts.join(" ");
+            loaded = true;
+          } catch {
+            original.textContent = "Der Originaltext ist derzeit nicht erreichbar. Zum Wiederholen erneut öffnen.";
+          } finally {
+            pending = false;
+          }
+        });
+        return context;
+      }
+      function renderFinnegans(card, title) {
+        const data = window.FINNEGANS_EXEGESE;
+        const index = card.finnegansGroup;
+        const header = el("header", "fw-head");
+        header.append(el("p", "fw-work", "James Joyce"), title, el("p", "fw-sub", card.summary),
+          el("p", "fw-howto", "Eine Einheit auswählen, um den Wortlaut und die Erläuterungen zu lesen."));
+        const textHost = el("div", "fw-text");
+        const analysis = el("section", "fw-analysis");
+        analysis.hidden = true;
+        const selected = el("blockquote", "fw-selected");
+        const panels = el("div", "fw-panels");
+        analysis.append(selected, panels);
+
+        const nav = el("nav", "fw-nav");
+        nav.setAttribute("aria-label", "Folgen der Finnegan-Exegese");
+        const previous = data.series[index - 1];
+        const next = data.series[index + 1];
+        for (const [target, className, label] of [[previous, "previous", `← Folge ${index}`],
+          [next, "next", `Folge ${index + 2} →`]]) {
+          if (!target) continue;
+          const button = el("button", className, label);
+          button.type = "button";
+          button.addEventListener("click", () => openDetail(target));
+          nav.append(button);
+        }
+        const sources = el("section", "sources");
+        const sourceList = el("ul");
+        for (const source of card.sources) {
+          const item = el("li");
+          item.append(readingLink(source.label, source.url));
+          sourceList.append(item);
+        }
+        sources.append(el("h3", "", "Quellen"), sourceList);
+        detail.append(header, textHost, analysis, nav, sources);
+
+        async function fill() {
+          const status = el("p", "fw-loading", "Originaltext wird geladen …");
+          status.setAttribute("role", "status");
+          textHost.replaceChildren(status);
+          try {
+            const texts = await data.loadGroup(index);
+            if (!textHost.isConnected) return;
+            const buttons = texts.map((text, offset) => {
+              const number = index * 4 + offset;
+              const unit = data.units[number];
+              const button = el("button", "fw-unit");
+              button.type = "button";
+              button.setAttribute("aria-pressed", "false");
+              button.append(el("span", "fw-unit-number", `Einheit ${number + 1}`), text);
+              button.addEventListener("click", () => {
+                for (const candidate of buttons) candidate.setAttribute("aria-pressed", String(candidate === button));
+                selected.textContent = text;
+                const further = unit.boxes.slice(1).map(([, note]) => `<p>${note}</p>`).join("");
+                const notes = readingPanel("Wörter und Querverweise", further);
+                if (unit.source) notes.append(readingLink("Anmerkungen zu dieser Stelle", unit.source));
+                panels.replaceChildren(readingPanel("Sinngemäße Fassung · heutiges Englisch", unit.en),
+                  readingPanel("Zusammenhängende Lesart", unit.boxes[0][1]), notes);
+                analysis.querySelector(".fw-context")?.remove();
+                if (unit.contextUnits) analysis.append(readingContext(data, unit));
+                analysis.hidden = false;
+                analysis.scrollIntoView({block: "start"});
+              });
+              return button;
+            });
+            textHost.replaceChildren(...buttons);
+          } catch {
+            if (!textHost.isConnected) return;
+            const retry = el("button", "more", "Erneut laden");
+            retry.type = "button";
+            retry.addEventListener("click", fill);
+            status.textContent = "Der Originaltext ist derzeit nicht erreichbar.";
+            textHost.append(retry);
+          }
+        }
+        void fill();
+      }
       function openDetail(card, exercise) {
         window.HARMONY_QUIZ.stop();
         const title = el("h2", "", card.title);
         title.id = "detailTitle";
-        detail.replaceChildren(ratingSection(card, "detail-rating"), title,
-          feed.content(card, true, exercise), googleSearchSection(card));
+        const sheet = dialog.querySelector(".sheet");
+        const reading = Number.isInteger(card.finnegansGroup);
+        sheet.classList.toggle("fw-sheet", reading);
+        detail.replaceChildren(ratingSection(card, "detail-rating"));
+        if (reading) renderFinnegans(card, title);
+        else detail.append(title, feed.content(card, true, exercise));
+        detail.append(googleSearchSection(card));
         if (card.kind === "harmony-quiz") {
-          const source = el("a", "video-link", "Quizdemo öffnen");
-          source.href = card.sources[0].url;
-          source.target = "_blank";
-          source.rel = "noopener noreferrer";
+          const source = readingLink("Quizdemo öffnen", card.sources[0].url);
+          source.className = "video-link";
           detail.append(source);
         }
-        dialog.showModal();
-        dialog.scrollTop = dialog.querySelector(".sheet").scrollTop = 0;
+        if (!dialog.open) dialog.showModal();
+        dialog.scrollTop = sheet.scrollTop = 0;
         document.body.classList.add("dialog-open");
       }
       function selectCategory(category){state.category=category;state.shown=18;renderChips();render()}

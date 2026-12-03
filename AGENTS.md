@@ -2,16 +2,17 @@
 
 ## Aktiver Kartenfeed
 
-- Auf der Website, in der Suche, im Filter und auf Reddit sind **Akkord-Mystery**, **Volksmusikstile der Welt**, **Kopfrechnen** und **Regionen** aktiv. Die früheren Kartendaten liegen unter `archiv/`.
+- Auf der Website, in der Suche, im Filter und auf Reddit sind **Akkord-Mystery**, **Volksmusikstile der Welt**, **Kopfrechnen**, **Regionen** und **Finnegan Exegese** aktiv. Die früheren Kartendaten liegen unter `archiv/`.
 - Auf Reddit folgt auf jeden dritten Beitrag eine Karte. Die Reihenfolge ist Akkord-Mystery, UNESCO-Video, Kopfrechnen und Region. Das Userscript regelt Einfügeposition und Scrollschutz. Seine vier öffentlichen `@require`-Adressen sind Teil der Schnittstelle.
 - Jede Quizkarte hat eine eigene Akkordfolge. Auflösen, Abspielen und „Neue Karte“ betreffen die jeweilige Aufgabe. Alle 4356 Kombinationen kommen vor der nächsten Runde einmal vor.
 - Jede UNESCO-Videokarte enthält den offiziellen Titel, einen eingebetteten Film ab 0:00 und die Links zum Register und zum Film. Der Import übernimmt alle unterschiedlichen Video-IDs der musikalisch verschlagworteten oder im Titel als Musik erkennbaren Einträge. Die Auswahl und Playerprüfung stehen in `scripts/import-unesco.py`.
 - Kopfrechnen verwendet eine wiederkehrende Karte mit zufälligen Additionen und Subtraktionen. Beim Anzeigen und über „Neue Aufgabe“ entsteht eine neue Rechnung. Beide Ziffernzahlen sind unabhängig von eins bis fünf einstellbar. Die gespeicherte Vorgabe beginnt mit zwei Ziffern für die erste und einer für die zweite Zahl. Der Kategoriefilter zeigt eine Kopfrechenkarte zum Weiterüben.
 - Regionen behandelt Landschaftsräume, deren Ausdehnung sich aus ihrer Geografie ergibt. Die Detailansicht lädt den Artikel aus der deutschsprachigen Wikipedia und zeigt mindestens fünf geprüfte Bilder, ungefähr zur Hälfte Karten und Landschaftsfotos. Die Kartenansicht auf Reddit lädt den Artikel beim Aufklappen.
+- Die Folgen der Finnegan-Exegese erscheinen nach jeweils acht anderen Karten in ihrer Lesereihenfolge. Jede Folge erscheint einmal pro Seitenaufruf.
 
 ## Kategorien des archivierten Bestands
 
-Die folgenden Nummern und Kennzeichnungen dokumentieren die frühere Redaktion. Sämtliche Kategorien dieser Liste sind im aktuellen Kartenfeed deaktiviert.
+Die folgenden Nummern und Kennzeichnungen dokumentieren die frühere Redaktion. Die Regeln für die Finnegan-Exegese gelten auch für die wieder aktivierten Folgen.
 
 1. **Aphorismen**
    - Nur Aphorismen, die philologisch gesichert sind und in der Aphorismenforschung als bedeutend gelten.

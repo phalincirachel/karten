@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kartei direkt im Reddit-Feed
 // @namespace    https://phalincirachel.github.io/karten/
-// @version      8.0.4
+// @version      8.0.5
 // @downloadURL  https://phalincirachel.github.io/karten/kartei-reddit.user.js
 // @updateURL    https://phalincirachel.github.io/karten/kartei-reddit.user.js
 // @description  Karten alle 3 Reddit-Posts, scrollstabil: Änderungen nur weit unterhalb des Sichtfensters.
@@ -56,6 +56,8 @@
   }
   shuffle(order);
   function nextCard() {
+    const reading = window.FINNEGANS_EXEGESE?.nextRedditCard?.();
+    if (reading) return reading;
     if (cursor >= order.length) { shuffle(order); cursor = 0; }
     return order[cursor++];
   }
@@ -326,47 +328,6 @@
   }
 
   // Originale Daten und Kommentare aus finnegans-exegese.js.
-  // Die Textstellen ab Einheit 13 stammen aus dem Originalvolltext.
-  // Jede Folge lädt VOR ihrer Darstellung alle vier Textstellen vollständig.
-  let finnegansTextPromise = null;
-  const finnegansUnitCache = new Map();
-  function finnegansSourceText() {
-    const data = window.FINNEGANS_EXEGESE;
-    if (!finnegansTextPromise) {
-      finnegansTextPromise = requestText(data.page4Source)
-        .then(t => t.replace(/\r/g, '')
-          .replace(/([A-Za-zÀ-ž])-[ \t]*\n[ \t]*([a-zà-ž])/g, '$1$2')
-          .replace(/\s+/g, ' '))
-        .catch(e => { finnegansTextPromise = null; throw e; });
-    }
-    return finnegansTextPromise;
-  }
-  function finnegansMarker(text, marker, from = 0) {
-    const variants = [marker, marker.replace('waz','was'),
-      marker.replace('was','waz'),marker.replace('crunch-bracken','crunchbracken')];
-    for (const value of variants) {
-      const at = text.indexOf(value, from);
-      if (at >= 0) return at;
-    }
-    return -1;
-  }
-  async function finnegansUnitText(number) {
-    if (finnegansUnitCache.has(number)) return finnegansUnitCache.get(number);
-    const data = window.FINNEGANS_EXEGESE;
-    const unit = data.units[number];
-    const promise = (async () => {
-      if (!unit.remoteRange) return unit.text;
-      const text = await finnegansSourceText();
-      const start = finnegansMarker(text, unit.remoteRange[0]);
-      const end = start < 0 ? -1 : finnegansMarker(text, unit.remoteRange[1], start + 1);
-      if (start < 0 || end <= start || end - start > 6000)
-        throw Error('Die Textstelle wurde in der Quelle nicht gefunden.');
-      return text.slice(start, end).trim();
-    })();
-    finnegansUnitCache.set(number, promise);
-    promise.catch(() => finnegansUnitCache.delete(number));
-    return promise;
-  }
   // Ein kleiner HTML-Filter für die Hervorhebungen (<b>, <i> usw.) in
   // den eigenen Kommentaren. Sämtliche anderen HTML-Elemente werden entfernt.
   function formattedNotes(parent, html) {
@@ -457,7 +418,7 @@
           }
           pending = true;
           original.textContent = 'Vollständiger Originalsatz wird geladen …';
-          Promise.all(Array.from({length: to - from + 1}, (_, i) => finnegansUnitText(from - 1 + i)))
+          Promise.all(Array.from({length: to - from + 1}, (_, i) => data.loadUnit(from - 1 + i)))
             .then(parts => {
               if (!original.isConnected) return;
               if (parts.some(part => !part || !part.trim())) throw Error('Text unvollständig');
@@ -500,7 +461,7 @@
       const from = index * 4;
       const group = data.units.slice(from, from + 4);
       try {
-        const texts = await Promise.all(group.map((unit, offset) => finnegansUnitText(from + offset)));
+        const texts = await data.loadGroup(index);
         if (myToken !== displayToken || !area.isConnected) return;
         if (texts.length !== group.length || texts.some(text => typeof text !== 'string' || !text.trim())) {
           throw Error('Die Quelle lieferte unvollständige Textstellen.');
@@ -810,10 +771,7 @@
   function prepareCard(card) {
     if (!Number.isInteger(card.finnegansGroup) ||
         !window.FINNEGANS_EXEGESE?.units?.length) return Promise.resolve();
-    const from = card.finnegansGroup * 4;
-    const count = window.FINNEGANS_EXEGESE.units.slice(from, from + 4).length;
-    return Promise.all(Array.from({length: count}, (_, i) =>
-      finnegansUnitText(from + i))).then(() => {});
+    return window.FINNEGANS_EXEGESE.loadGroup(card.finnegansGroup);
   }
   function scan() {
     const path = location.pathname + location.search;
