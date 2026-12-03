@@ -1,15 +1,16 @@
 # Projektanweisungen
 
-## Aktiver Musikfeed
+## Aktiver Kartenfeed
 
-- Auf der Website, in der Suche, im Filter und auf Reddit sind ausschließlich **Akkord-Mystery** und **Volksmusikstile der Welt** aktiv. Die früheren Kartendaten liegen unter `archiv/`.
-- Auf Reddit folgt auf jeden dritten Beitrag abwechselnd eine einzelne Quizaufgabe oder ein UNESCO-Video. Das installierte Userscript 8.0.0 regelt Einfügeposition und Scrollschutz. Seine vier öffentlichen `@require`-Adressen sind Teil der Schnittstelle.
+- Auf der Website, in der Suche, im Filter und auf Reddit sind **Akkord-Mystery**, **Volksmusikstile der Welt** und **Kopfrechnen** aktiv. Die früheren Kartendaten liegen unter `archiv/`.
+- Auf Reddit folgt auf jeden dritten Beitrag eine Karte. Die Reihenfolge ist Akkord-Mystery, UNESCO-Video und Kopfrechnen. Das Userscript regelt Einfügeposition und Scrollschutz. Seine vier öffentlichen `@require`-Adressen sind Teil der Schnittstelle.
 - Jede Quizkarte hat eine eigene Akkordfolge. Auflösen, Abspielen und „Neue Karte“ betreffen die jeweilige Aufgabe. Alle 4356 Kombinationen kommen vor der nächsten Runde einmal vor.
 - Jede UNESCO-Videokarte enthält den offiziellen Titel, einen eingebetteten Film ab 0:00 und die Links zum Register und zum Film. Der Import übernimmt alle unterschiedlichen Video-IDs der musikalisch verschlagworteten oder im Titel als Musik erkennbaren Einträge. Die Auswahl und Playerprüfung stehen in `scripts/import-unesco.py`.
+- Kopfrechnen verwendet eine wiederkehrende Karte mit zufälligen Additionen und Subtraktionen. Beim Anzeigen und über „Neue Aufgabe“ entsteht eine neue Rechnung. Beide Ziffernzahlen sind unabhängig von eins bis fünf einstellbar. Die gespeicherte Vorgabe beginnt mit zwei Ziffern für die erste und einer für die zweite Zahl. Der Kategoriefilter zeigt eine Kopfrechenkarte zum Weiterüben.
 
 ## Kategorien des archivierten Bestands
 
-Die folgenden Nummern und Kennzeichnungen dokumentieren die frühere Redaktion. Sämtliche Kategorien dieser Liste sind im aktuellen Musikfeed deaktiviert.
+Die folgenden Nummern und Kennzeichnungen dokumentieren die frühere Redaktion. Sämtliche Kategorien dieser Liste sind im aktuellen Kartenfeed deaktiviert.
 
 1. **Aphorismen**
    - Nur Aphorismen, die philologisch gesichert sind und in der Aphorismenforschung als bedeutend gelten.
@@ -249,7 +250,7 @@ Die folgenden Nummern und Kennzeichnungen dokumentieren die frühere Redaktion. 
 ## Oberfläche und Datenarchitektur
 
 - Alle aktiven Karten bilden einen gemeinsamen Datenbestand. Dateien mit künstlichen Monatsnamen, vorproduzierte Monatsblöcke oder getrennte zukünftige Pools werden nicht angelegt.
-- Der Website-Feed beginnt zufällig mit einem der beiden Kartentypen und wechselt danach zwischen ihnen. Die Videos laufen in gemischter Reihenfolge.
+- Der Website-Feed beginnt zufällig mit einem der drei Kartentypen und folgt derselben Reihenfolge wie auf Reddit. Die Videos laufen in gemischter Reihenfolge.
 - Beim ersten Laden beginnt die Seite oben. Eine frühere Scrollposition wird nicht wiederhergestellt. Beim Öffnen einer anderen Detailkarte steht deren Ansicht ebenfalls oben.
 - Vor dem Seitenende werden automatisch weitere Karten geladen. Der manuelle Ladebutton bleibt als barrierearme Rückfallebene erhalten.
 - Die Kategorieauswahl bleibt vollständig sichtbar. Änderungen an Datendateien erhalten einen neuen Versionsparameter, damit GitHub Pages keine alte Browserfassung zeigt.

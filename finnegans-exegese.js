@@ -3,7 +3,7 @@
   "use strict";
   const feed = window.MUSIC_FEED;
   if (!feed?.isReddit) return;
-  const marker = "Musikkarte";
+  const marker = "Kartei";
   window.KARTEN = [{title: marker, category: marker}];
 
   function node(tag, className, text) {
@@ -83,7 +83,10 @@
     root.querySelector(".rating")?.remove();
     inner.replaceChildren(node("h2", "", card.title), feed.content(card, true));
     box.append(rating(box, card));
-    if (card.kind === "harmony-quiz") window.HARMONY_QUIZ.installStyles(root);
+    if (card.kind === "harmony-quiz" || card.kind === "mental-arithmetic") {
+      window.HARMONY_QUIZ.installStyles(root);
+    }
+    if (card.kind === "mental-arithmetic") feed.installArithmeticStyles(root);
   }
   const observer = new MutationObserver(changes => {
     for (const change of changes) for (const added of change.addedNodes) {

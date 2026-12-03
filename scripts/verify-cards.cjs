@@ -17,8 +17,15 @@ function load(hostname = 'localhost') {
   return context.window;
 }
 const {KARTEN: cards, HARMONY_QUIZ: quiz, MUSIC_FEED: feed} = load();
-assert.equal(new Set(cards.map(card => card.category)).size, 2);
-for (let i = 1; i < cards.length; i++) assert.notEqual(cards[i - 1].kind, cards[i].kind);
+const rotation = ['harmony-quiz', 'unesco-video', 'mental-arithmetic'];
+const first = rotation.indexOf(cards[0].kind);
+assert.ok(first >= 0);
+assert.equal(new Set(cards.map(card => card.category)).size, rotation.length);
+for (let i = 0; i < cards.length; i++) {
+  assert.equal(cards[i].kind, rotation[(first + i) % rotation.length]);
+  if (cards[i].kind === 'mental-arithmetic') assert.equal(cards[i], feed.arithmeticCard);
+}
+assert.equal(feed.arithmeticCard.category, 'Kopfrechnen');
 const videos = cards.filter(card => card.kind === 'unesco-video');
 assert.ok(videos.length > 200);
 assert.equal(new Set(videos.map(card => card.media[0].id)).size, videos.length);
@@ -34,15 +41,18 @@ for (const card of videos) {
   assert.equal(card.summary, undefined);
 }
 const seen = new Set();
+const reddit = load('www.reddit.com').MUSIC_FEED;
+assert.equal(reddit.isReddit, true);
 let last;
 for (let i = 0; i < videos.length; i++) {
-  assert.equal(feed.nextRedditCard().kind, 'harmony-quiz');
-  last = feed.nextRedditCard().media[0].id;
+  assert.equal(reddit.nextRedditCard().kind, 'harmony-quiz');
+  last = reddit.nextRedditCard().media[0].id;
   seen.add(last);
+  assert.equal(reddit.nextRedditCard(), reddit.arithmeticCard);
 }
 assert.equal(seen.size, videos.length);
-feed.nextRedditCard();
-assert.notEqual(feed.nextRedditCard().media[0].id, last);
+assert.equal(reddit.nextRedditCard().kind, 'harmony-quiz');
+assert.notEqual(reddit.nextRedditCard().media[0].id, last);
 
 const ids = new Set();
 let nextId = feed.nextQuizId;
@@ -109,7 +119,6 @@ for (let id = 0; id < 4356; id++) {
   });
 }
 assert.equal(labels.size, 66);
-assert.equal(load('www.reddit.com').MUSIC_FEED.isReddit, true);
 new vm.Script(fs.readFileSync('finnegans-exegese.js', 'utf8'));
 
 const userscript = fs.readFileSync('kartei-reddit.user.js', 'utf8');
