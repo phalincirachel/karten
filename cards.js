@@ -946,7 +946,8 @@
 
     const styles = `
       .zs-app{--zs-paper:#fffdf9;--zs-panel:#f4f0e8;--zs-ink:#191817;--zs-muted:#69645d;--zs-line:#d7d0c5;--zs-red:#8b2f28;--zs-green:#2f6448;--zs-gold:#a3732b;
-        position:relative;color:var(--zs-ink);font:14px/1.45 "IBM Plex Sans",system-ui,-apple-system,sans-serif;border-top:1px solid var(--zs-line)}
+        position:relative;color:var(--zs-ink);font:14px/1.45 "IBM Plex Sans",system-ui,-apple-system,sans-serif;border-top:1px solid var(--zs-line);white-space:normal}
+      .zs-app p{white-space:normal}
       .zs-app *{box-sizing:border-box}
       .zs-app.zs-large{border:1px solid var(--zs-line);border-radius:4px;background:var(--zs-paper);margin:4px 0 18px;overflow:hidden}
       .zs-app button,.zs-app input,.zs-app select{font:inherit}
