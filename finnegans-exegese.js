@@ -415,10 +415,11 @@
     root.querySelector(".rating")?.remove();
     inner.replaceChildren(node("h2", "", card.title), feed.content(card, true));
     box.append(rating(box, card));
-    if (card.kind === "harmony-quiz" || card.kind === "mental-arithmetic") {
+    if (card.kind === "harmony-quiz" || card.kind === "capitals-quiz") {
       window.HARMONY_QUIZ.installStyles(root);
     }
     if (card.kind === "mental-arithmetic") feed.installArithmeticStyles(root);
+    if (card.kind === "capitals-quiz") feed.installCapitalsStyles(root);
     if (card.kind === "region") feed.installRegionStyles(root);
   }
   const observer = new MutationObserver(changes => {

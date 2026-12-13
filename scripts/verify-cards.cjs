@@ -20,7 +20,7 @@ function load(hostname = 'localhost') {
 }
 const {KARTEN: allCards, HARMONY_QUIZ: quiz, MUSIC_FEED: feed, FINNEGANS_EXEGESE: reading} = load();
 const cards = allCards.filter(card => !Number.isInteger(card.finnegansGroup));
-const rotation = ['harmony-quiz', 'unesco-video', 'mental-arithmetic', 'region'];
+const rotation = ['harmony-quiz', 'unesco-video', 'mental-arithmetic', 'region', 'capitals-quiz'];
 const first = rotation.indexOf(cards[0].kind);
 assert.ok(first >= 0);
 assert.equal(new Set(allCards.map(card => card.category)).size, rotation.length + 1);
@@ -33,9 +33,15 @@ reading.series.forEach((card, index) => {
   assert.equal(allCards[(index + 1) * 9 - 1], card);
 });
 assert.ok(reading.units.every((unit, index) => index < 12 ? unit.text && !unit.remoteRange : unit.remoteRange?.length === 2));
+const allRegions = feed.regions;
+assert.equal(allRegions.length, 20);
+assert.equal(allRegions.filter(card => card.weight === 0.25).length, 5);
+assert.equal(allRegions.filter(card => card.weight === 1).length, 15);
+assert.equal(new Set(allRegions.map(card => card.title)).size, allRegions.length);
 const regions = cards.filter(card => card.kind === 'region');
-assert.ok(regions.length > 0);
+assert.ok(regions.length >= 15 && regions.length <= 20);
 assert.equal(new Set(regions.map(card => card.title)).size, regions.length);
+assert.ok(allRegions.filter(r => r.weight === 1).every(r => regions.includes(r)));
 const fullRounds = regions.length * rotation.length;
 const websiteRotation = [...rotation.slice(first), ...rotation.slice(0, first)];
 const remainingRotation = websiteRotation.filter(kind => kind !== 'region');
@@ -44,9 +50,12 @@ for (let i = 0; i < cards.length; i++) {
     remainingRotation[(i - fullRounds) % remainingRotation.length];
   assert.equal(cards[i].kind, expected);
   if (cards[i].kind === 'mental-arithmetic') assert.equal(cards[i], feed.arithmeticCard);
+  if (cards[i].kind === 'capitals-quiz') assert.equal(cards[i], feed.capitalsCard);
 }
 assert.equal(feed.arithmeticCard.category, 'Kopfrechnen');
-for (const card of regions) {
+assert.equal(feed.capitalsCard.category, 'Hauptstädte-Quiz');
+assert.ok(feed.capitals.length >= 190);
+for (const card of allRegions) {
   assert.equal(card.category, 'Regionen');
   assert.match(card.sources[0].url, /^https:\/\/de\.wikipedia\.org\/wiki\//);
   assert.equal(card.detail.length, 0);
@@ -84,7 +93,8 @@ for (const card of redditReading.series) {
   assert.equal(redditReading.nextRedditCard(), card);
 }
 assert.ok(Array.from({length: 9}, () => redditReading.nextRedditCard()).every(card => card === undefined));
-const seenRegions = new Set();
+const regionCounts = new Map();
+const regionCycle = 15 * 4 + 5;
 let last, lastRegion;
 for (let i = 0; i < videos.length; i++) {
   assert.equal(reddit.nextRedditCard().kind, 'harmony-quiz');
@@ -94,13 +104,14 @@ for (let i = 0; i < videos.length; i++) {
   const region = reddit.nextRedditCard();
   assert.equal(region.kind, 'region');
   assert.ok(region.media.every(item => item.src.startsWith('https://phalincirachel.github.io/karten/assets/regionen/')));
-  if (i % regions.length === 0) {
-    assert.notEqual(region.title, lastRegion);
-    seenRegions.clear();
-  }
-  assert.ok(!seenRegions.has(region.title));
-  seenRegions.add(region.title);
+  assert.notEqual(region.title, lastRegion);
+  if (i < regionCycle) regionCounts.set(region.title, (regionCounts.get(region.title) || 0) + 1);
   lastRegion = region.title;
+  assert.equal(reddit.nextRedditCard(), reddit.capitalsCard);
+}
+for (const region of allRegions) {
+  assert.equal(regionCounts.get(region.title), region.weight === 0.25 ? 1 : 4,
+    `Unexpected Reddit cycle count for ${region.title}`);
 }
 assert.equal(seen.size, videos.length);
 assert.equal(reddit.nextRedditCard().kind, 'harmony-quiz');
@@ -185,4 +196,4 @@ for (const field of ['downloadURL', 'updateURL']) {
 }
 assert.deepEqual([...header.matchAll(/^\/\/ @require\s+(\S+)$/gm)].map(match => match[1]),
   ['media-map.js', 'cards.js', 'cards-editorial.js', 'finnegans-exegese.js'].map(file => baseUrl + file));
-console.log(`${videos.length} UNESCO videos, ${regions.length} regions, ${reading.series.length} Finnegans episodes, 4356 distinct quizzes, feed rotation, tab reload and userscript metadata verified.`);
+console.log(`${videos.length} UNESCO videos, ${allRegions.length} regions (5 dimmed, 15 full), ${feed.capitals.length} capitals, ${reading.series.length} Finnegans episodes, 4356 distinct quizzes, feed rotation, tab reload and userscript metadata verified.`);
