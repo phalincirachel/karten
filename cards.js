@@ -427,7 +427,7 @@
             !r.current.options.every(Number.isSafeInteger) || !r.current.options.includes(answer(r.current)))) {
           r.current = null;
         }
-        if (r.current && r.current.answered && r.results.length === 0) r.current = null;
+        if (r.current && r.current.answered) r.current = null;
         if (r.current) r.current.reason = String(r.current.reason || "Aufgabe").replace(/[<>]/g, "");
       }
       return x;
@@ -757,7 +757,10 @@
     let activeStart = null, activeMs = 0, timeValid = false, navTimer = null;
 
     function pruneViews() {
-      for (const v of views) if (!v.root.isConnected) views.delete(v);
+      for (const v of views) {
+        if (v.root.isConnected) v.seen = true;
+        else if (v.seen) views.delete(v);
+      }
     }
     function anyPlayingView() {
       pruneViews();
@@ -851,6 +854,7 @@
 
     function newRound() {
       clearTimeout(navTimer);
+      navTimer = null;
       S.round = {level: currentLevel(), number: (S.round.number || 1) + 1, results: [], current: null, finished: false};
       ensureQuestion(true);
       save();
@@ -859,6 +863,7 @@
 
     function nextQuestion() {
       clearTimeout(navTimer);
+      navTimer = null;
       const r = S.round;
       if (!r.current?.answered) return;
       if (r.results.length >= 5) { finishRound(); newRound(); return; }
@@ -889,9 +894,12 @@
       }
       schedule(p, r.level, ok, ms);
       save();
-      syncAll();
       clearTimeout(navTimer);
-      navTimer = setTimeout(() => { if (anyPlayingView()) nextQuestion(); }, ok ? 220 : 850);
+      navTimer = setTimeout(() => {
+        navTimer = null;
+        if (anyPlayingView()) nextQuestion();
+      }, ok ? 220 : 850);
+      syncAll();
     }
 
     function download(name, data, type) {
@@ -918,7 +926,9 @@
           if (v.tab !== "play") continue;
           const dialog = v.root.closest?.("dialog");
           if (dialog?.open) { activeView = v; break; }
-          if (v.root.contains(document.activeElement)) { activeView = v; break; }
+          const rootNode = v.root.getRootNode?.();
+          const activeEl = rootNode?.activeElement || document.activeElement;
+          if (activeEl && v.root.contains(activeEl)) { activeView = v; break; }
         }
         if (!activeView && views.size === 1) {
           const [only] = views;
@@ -1142,7 +1152,7 @@
       };
 
       const view = {
-        root: section, els, tab: "play", statL: S.round.level,
+        root: section, seen: section.isConnected, els, tab: "play", statL: S.round.level,
         selectedFamily: null, historyPage: 0, historyFilter: "all", toastTimer: null,
         render() {
           els.warning.textContent = storageError;
@@ -1157,6 +1167,7 @@
       function renderPlay() {
         const r = S.round;
         if (r.finished) { newRound(); return; }
+        if (r.current?.answered && !navTimer) { nextQuestion(); return; }
         ensureQuestion(false);
         if (r.finished) { newRound(); return; }
         const l = r.level, prog = progress(l);
@@ -1334,6 +1345,7 @@
           if (!valid(x)) throw Error("Das Dateiformat passt nicht.");
           if (!confirm("Diese Sicherung mit " + x.log.length + " Antworten laden? Die aktuellen Lerndaten werden ersetzt.")) return;
           clearTimeout(navTimer);
+          navTimer = null;
           pauseClock();
           S = normalize(x);
           rebuild();
@@ -1349,6 +1361,7 @@
       q(".zs-reset").onclick = () => {
         if (!confirm("Alle Lerndaten und Einstellungen löschen? Sichere sie vorher als JSON, falls du sie behalten möchtest.")) return;
         clearTimeout(navTimer);
+        navTimer = null;
         pauseClock();
         S = fresh();
         rebuild();
