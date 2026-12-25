@@ -719,13 +719,8 @@
     sources: item.sources, searchTerm: item.searchTerm
   }));
 
-  const rotation = ["harmony-quiz", "unesco-video", arithmeticCard.kind, regionKind, capitalsCard.kind, intervalCard.kind, proverbKind];
-  const videos = window.KARTEN_UNESCO_VIDEOS.map(([id, title, url]) => ({
-    category: videoCategory, kind: "unesco-video", title, searchTerm: title,
-    dismissKey: "unesco:" + id,
-    media: [{type: "youtube", id, caption: title}], detail: [],
-    sources: [{label: "UNESCO", url}]
-  }));
+  // Volksmusikstile der Welt (UNESCO-Videos) sind derzeit abgeschaltet; media-map.js bleibt als @require-Ziel erhalten.
+  const rotation = ["harmony-quiz", arithmeticCard.kind, regionKind, capitalsCard.kind, intervalCard.kind, proverbKind];
 
   function quizCard() {
     return {category: quizCategory, kind: "harmony-quiz", title: quizCategory,
@@ -815,7 +810,6 @@
   }
 
   const nextQuizId = deck(66 * 66, "quiz-v1");
-  const nextVideoIndex = deck(videos.length, "video-" + videos.length + "-" + videos[0].media[0].id);
   const nextRegionIndex = weightedRegionDeck(regions, "region-" + regions.length);
   const nextProverbIndex = deck(proverbs.length, "proverb-" + proverbs.length);
 
@@ -827,14 +821,14 @@
     return null;
   }
 
-  function cardFor(kind, nextVideo, nextRegion, nextProverb) {
+  function cardFor(kind, nextRegion, nextProverb) {
     if (kind === "harmony-quiz") return quizCard();
     if (kind === arithmeticCard.kind) return arithmeticCard;
     if (kind === capitalsCard.kind) return capitalsCard;
     if (kind === intervalCard.kind) return intervalCard;
     if (kind === regionKind) return nextRegion();
     if (kind === proverbKind) return nextProverb();
-    return nextVideo();
+    return null;
   }
   const regionCycleSize = regions.filter(r => r.weight >= 1).length * 4 + regions.filter(r => r.weight < 1).length;
   let redditSlot = 0;
@@ -843,7 +837,6 @@
       const kind = rotation[redditSlot++ % rotation.length];
       const card = cardFor(
         kind,
-        () => drawActive(videos, nextVideoIndex, videos.length),
         () => drawActive(regions, nextRegionIndex, regionCycleSize),
         () => drawActive(proverbs, nextProverbIndex, proverbs.length)
       );
@@ -856,12 +849,12 @@
   const websiteRotation = [...rotation.slice(first), ...rotation.slice(0, first)];
   const websiteRegions = shuffle(regions.filter(r => !isDismissed(r) && (r.weight >= 1 || Math.random() < r.weight)));
   const websiteProverbs = shuffle(proverbs.filter(p => !isDismissed(p)));
-  const activeVideos = shuffle(videos.filter(v => !isDismissed(v)));
-  const websiteRounds = Math.max(activeVideos.length, websiteRegions.length, websiteProverbs.length, 1);
-  const cards = Array.from({length: websiteRounds}, (_, i) => activeVideos[i] || null)
-    .flatMap(video => websiteRotation.map(kind =>
-      cardFor(kind, () => video, () => websiteRegions.shift(), () => websiteProverbs.shift())
-    ).filter(Boolean));
+  const websiteRounds = Math.max(websiteRegions.length, websiteProverbs.length, 26);
+  const cards = Array.from({length: websiteRounds}, () =>
+    websiteRotation.map(kind =>
+      cardFor(kind, () => websiteRegions.shift(), () => websiteProverbs.shift())
+    ).filter(Boolean)
+  ).flat();
 
   // =========================================================================
   // Kopfrechnen · Zehnersprung (adaptives Training mit Fortschrittsspeicherung)

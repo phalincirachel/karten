@@ -33,7 +33,7 @@ function load(hostname = 'localhost', persistentStore = new Map()) {
 
 const {window: {KARTEN: allCards, HARMONY_QUIZ: quiz, MUSIC_FEED: feed, FINNEGANS_EXEGESE: reading}} = load();
 const cards = allCards.filter(card => !Number.isInteger(card.finnegansGroup));
-const rotation = ['harmony-quiz', 'unesco-video', 'mental-arithmetic', 'region', 'capitals-quiz', 'interval-trainer', 'cyrillic-proverb'];
+const rotation = ['harmony-quiz', 'mental-arithmetic', 'region', 'capitals-quiz', 'interval-trainer', 'cyrillic-proverb'];
 const first = rotation.indexOf(cards[0].kind);
 assert.ok(first >= 0);
 assert.equal(new Set(allCards.map(card => card.category)).size, rotation.length + 1);
@@ -118,25 +118,12 @@ assert.equal(typeof feed.stopInterval, 'function');
 assert.equal(typeof feed.stopIntervalIfDetached, 'function');
 assert.ok(feed.capitals.length >= 190);
 
-// UNESCO videos checks
+// UNESCO videos are disabled
 const videos = cards.filter(card => card.kind === 'unesco-video');
-assert.ok(videos.length > 200);
-assert.equal(new Set(videos.map(card => card.media[0].id)).size, videos.length);
-for (const [ref, wrongId] of [['00005', 'B3-IkdWzNBs'], ['00111', 'IgZV9nR-m2o']]) {
-  const films = videos.filter(card => card.sources[0].url.endsWith('/' + ref));
-  assert.ok(films.length && films.every(card => card.media[0].id !== wrongId));
-}
-for (const card of videos) {
-  assert.equal(card.media.length, 1);
-  assert.ok(card.dismissKey && card.dismissKey.startsWith('unesco:'));
-  assert.match(card.media[0].id, /^[\w-]{11}$/);
-  assert.match(card.sources[0].url, /^https:\/\/ich\.unesco\.org\/en\//);
-  assert.equal(card.detail.length, 0);
-  assert.equal(card.summary, undefined);
-}
+assert.equal(videos.length, 0);
+assert.equal(allCards.some(card => card.category === 'Volksmusikstile der Welt'), false);
 
 // Reddit rotation & cycle checks
-const seen = new Set();
 const seenProverbs = new Set();
 const redditLoaded = load('www.reddit.com');
 const reddit = redditLoaded.window.MUSIC_FEED;
@@ -150,17 +137,15 @@ assert.ok(Array.from({length: 9}, () => redditReading.nextRedditCard()).every(ca
 
 const regionCounts = new Map();
 const regionCycle = 25 * 4 + 5;
-let last, lastRegion;
-for (let i = 0; i < videos.length; i++) {
+let lastRegion;
+for (let i = 0; i < regionCycle; i++) {
   assert.equal(reddit.nextRedditCard().kind, 'harmony-quiz');
-  last = reddit.nextRedditCard().media[0].id;
-  seen.add(last);
   assert.equal(reddit.nextRedditCard(), reddit.arithmeticCard);
   const region = reddit.nextRedditCard();
   assert.equal(region.kind, 'region');
   assert.ok(region.media.every(item => item.src.startsWith('https://phalincirachel.github.io/karten/assets/regionen/')));
   assert.notEqual(region.title, lastRegion);
-  if (i < regionCycle) regionCounts.set(region.title, (regionCounts.get(region.title) || 0) + 1);
+  regionCounts.set(region.title, (regionCounts.get(region.title) || 0) + 1);
   lastRegion = region.title;
   assert.equal(reddit.nextRedditCard(), reddit.capitalsCard);
   assert.equal(reddit.nextRedditCard(), reddit.intervalCard);
@@ -172,10 +157,8 @@ for (const region of allRegions) {
   assert.equal(regionCounts.get(region.title), region.weight === 0.25 ? 1 : 4,
     `Unexpected Reddit cycle count for ${region.title}`);
 }
-assert.equal(seen.size, videos.length);
 assert.equal(seenProverbs.size, allProverbs.length);
 assert.equal(reddit.nextRedditCard().kind, 'harmony-quiz');
-assert.notEqual(reddit.nextRedditCard().media[0].id, last);
 
 // Persistent card dismissal tests (Website + Reddit + all-regions-dismissed safety)
 const persist = new Map();
@@ -214,6 +197,7 @@ for (let i = 0; i < 50; i++) {
 // Harmony quiz checks
 const ids = new Set();
 let nextId = feed.nextQuizId;
+let last;
 for (let i = 0; i < 4356; i++) {
   if (i === 49) nextId = load().window.MUSIC_FEED.nextQuizId;
   last = nextId();
@@ -274,11 +258,11 @@ const baseUrl = 'https://phalincirachel.github.io/karten/';
 const installUrl = baseUrl + 'kartei-reddit.user.js';
 assert.match(header, /^\/\/ @name\s+Kartei direkt im Reddit-Feed$/m);
 assert.equal(header.match(/^\/\/ @namespace\s+(\S+)$/m)?.[1], baseUrl);
-assert.equal(header.match(/^\/\/ @version\s+(\S+)$/m)?.[1], '8.1.0');
+assert.equal(header.match(/^\/\/ @version\s+(\S+)$/m)?.[1], '8.1.1');
 for (const field of ['downloadURL', 'updateURL']) {
   assert.equal(header.match(new RegExp(`^// @${field}\\s+(\\S+)$`, 'm'))?.[1], installUrl);
 }
 assert.deepEqual([...header.matchAll(/^\/\/ @require\s+(\S+)$/gm)].map(match => match[1]),
   ['media-map.js', 'cards.js', 'cards-editorial.js', 'finnegans-exegese.js'].map(file => baseUrl + file));
 
-console.log(`${videos.length} UNESCO videos, ${allRegions.length} regions (5 dimmed, 25 full, 6 images each), ${allProverbs.length} Cyrillic proverbs (0 images, pure Russian), ${feed.capitals.length} capitals, Intervalltrainer, ${reading.series.length} Finnegans episodes, 4356 distinct quizzes, persistent dismissal, and userscript v8.1.0 verified.`);
+console.log(`UNESCO videos disabled (0), ${allRegions.length} regions (5 dimmed, 25 full, 6 images each), ${allProverbs.length} Cyrillic proverbs (0 images, pure Russian), ${feed.capitals.length} capitals, Intervalltrainer, ${reading.series.length} Finnegans episodes, 4356 distinct quizzes, persistent dismissal, and userscript v8.1.1 verified.`);
