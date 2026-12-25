@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kartei direkt im Reddit-Feed
 // @namespace    https://phalincirachel.github.io/karten/
-// @version      8.0.7
+// @version      8.1.0
 // @downloadURL  https://phalincirachel.github.io/karten/kartei-reddit.user.js
 // @updateURL    https://phalincirachel.github.io/karten/kartei-reddit.user.js
 // @description  Karten alle 3 Reddit-Posts, scrollstabil: Änderungen nur weit unterhalb des Sichtfensters.
@@ -383,19 +383,32 @@
       add(summary, 'span', 'fw-unit-body', completeText);
       add(summary, 'span', 'fw-expand', 'Erläuterungen öffnen');
       const analysis = add(details, 'div', 'fw-analysis');
-      finnegansPanel(analysis, 'Sinngemäße Fassung · heutiges Englisch', unit.en);
-      finnegansPanel(analysis, 'Zusammenhängende Lesart', unit.boxes?.[0]?.[1]);
-      const notes = add(analysis, 'section', 'fw-panel');
-      add(notes, 'h4', 'fw-label', 'Wörter und Querverweise');
-      const boxes = (unit.boxes || []).slice(1);
-      if (!boxes.length) add(notes, 'p', 'muted', 'Keine zusätzlichen Wortanmerkungen.');
-      for (const item of boxes) {
-        if (!Array.isArray(item)) continue;
-        const p = add(notes, 'div', 'fw-panel-body');
-        if (item[0]) add(p, 'h5', 'fw-note-title', item[0]);
-        formattedNotes(p, item[1]);
+      const annotatedBox = add(analysis, 'section', 'fw-panel fw-panel-annotated');
+      add(annotatedBox, 'h4', 'fw-label', 'Originalsatz mit Wortspielen');
+      const annotatedBody = add(annotatedBox, 'div', 'fw-panel-body fw-annotated-body');
+      if (typeof data.annotateOriginal === 'function') {
+        annotatedBody.append(data.annotateOriginal(completeText, unit.glosses));
+      } else {
+        annotatedBody.textContent = completeText;
       }
-      if (unit.source) hyperlink(notes, 'Externe Anmerkungen öffnen', unit.source, 'fw-source-link');
+      finnegansPanel(analysis, 'Alternativversion · heutiges Englisch', unit.en);
+      if (unit.de) finnegansPanel(analysis, 'Deutsche Übersetzung', unit.de);
+      const commentary = add(analysis, 'section', 'fw-panel');
+      add(commentary, 'h4', 'fw-label', 'Zusammenhang und Wortspiele');
+      const notesBody = add(commentary, 'div', 'fw-panel-body');
+      if (Array.isArray(unit.commentary) && unit.commentary.length) {
+        for (const para of unit.commentary) {
+          const p = add(notesBody, 'p');
+          formattedNotes(p, para);
+        }
+      } else if (Array.isArray(unit.boxes)) {
+        for (const item of unit.boxes) {
+          if (!Array.isArray(item) || !item[1]) continue;
+          const p = add(notesBody, 'p');
+          formattedNotes(p, item[1]);
+        }
+      }
+      if (unit.source) hyperlink(commentary, 'Externe Anmerkungen öffnen', unit.source, 'fw-source-link');
 
       if (unit.contextUnits) {
         const context = add(analysis, 'details', 'fw-context');
@@ -532,9 +545,19 @@
       }
     });
   }
-  function ratingSection(parent, card) {
+  function ratingSection(parent, card, host) {
     const row = add(parent, 'section', 'rating');
     add(row, 'span', 'rating-category', card.category || 'Kartei');
+    if (card.dismissKey && window.MUSIC_FEED?.dismissCard) {
+      const dismiss = add(row, 'button', 'vote dismiss', '× Ausblenden');
+      dismiss.type = 'button';
+      dismiss.title = 'Karte dauerhaft ausblenden (kehrt erst nach Löschen der Browserdaten wieder)';
+      dismiss.setAttribute('aria-label', 'Karte dauerhaft ausblenden');
+      dismiss.addEventListener('click', () => {
+        window.MUSIC_FEED.dismissCard(card);
+        if (host) { host.dataset.dismissed = '1'; host.remove(); }
+      });
+    }
     const up = add(row, 'button', 'vote', '▲');
     up.type = 'button';
     up.setAttribute('aria-label', 'Karte positiv bewerten');
@@ -612,6 +635,8 @@
         border-radius:3px;padding:7px 11px;font:14px system-ui,sans-serif}
       button:focus-visible,a:focus-visible{outline:2px solid #8b2f28;outline-offset:2px}
       .vote{font-size:18px;width:39px;height:37px;padding:4px}
+      .vote.dismiss{width:auto;padding:4px 10px;font-size:12px;font-weight:500;white-space:nowrap;color:#69645d;border-color:#c6bdb1}
+      .vote.dismiss:hover{color:#8b2f28;border-color:#8b2f28;background:#f7ebe8}
       .feedback-form{border-top:1px solid #ddd4c9;padding:12px 17px 16px;background:#f7f3ec}
       .checkbox-row{display:flex;align-items:start;gap:9px;margin:8px 0;font:13px/1.4 system-ui,sans-serif}
       .checkbox-row input{margin-top:3px}
@@ -651,6 +676,10 @@
       .fw-expand{display:block;font:600 12px/1.5 system-ui,sans-serif;color:#8a3324;margin-top:9px}
       .fw-entry > .fw-analysis{margin:0;padding:12px 13px 15px;border-top:1px solid #d8c7a4;background:#f7edda}
       .fw-entry .fw-panel{margin:0 0 10px;padding:11px 12px}
+      .fw-panel-annotated{background:#fbf5e9}
+      .fw-annotated-body{line-height:1.7}
+      .fw-term{font-weight:600;color:#2b2620;border-bottom:1px solid rgba(138,51,36,.32)}
+      .fw-gloss{color:#5c5346;font:13px/1.55 system-ui,sans-serif}
       .fw-entry .fw-note-title{font:600 12px/1.4 system-ui,sans-serif;margin:8px 0 4px}
       .fw-entry .fw-context{margin:12px 0 0}
       .fw-nav button{min-height:42px}
@@ -686,7 +715,7 @@
     sourceSection(body, card);
     const searchQuery = String(card.searchTerm || card.title).replace(/\s+/g, ' ').trim();
     hyperlink(body, 'Bei Google weitersuchen', `https://www.google.com/search?q=${encodeURIComponent(searchQuery)}`);
-    ratingSection(box, card);
+    ratingSection(box, card, host);
     shadow.append(style, box);
     return host;
   }
@@ -839,6 +868,11 @@
       let slot = session.slots.get(row.key);
       if (slot?.pending) continue;
       if (slot?.host) {
+        if (slot.host.dataset.dismissed === '1') {
+          session.slots.delete(row.key);
+          session.retired.add(row.key);
+          continue;
+        }
         if (slot.host.previousElementSibling !== row.anchor ||
             slot.host.parentElement !== row.anchor.parentElement) {
           // Bestehende Karte nur bewegen, wenn Quelle UND Ziel weit unter
